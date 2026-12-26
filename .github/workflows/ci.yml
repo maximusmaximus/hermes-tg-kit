@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile modules
+        run: python -m py_compile hermes_tg_kit/*.py scripts/secret_scan.py tests/test_kit.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Run secret scan
+        run: python scripts/secret_scan.py .

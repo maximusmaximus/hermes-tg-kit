@@ -1,0 +1,11 @@
+# Example Hermes profile config snippet for a hermes-tg-kit inline plugin
+plugins:
+  enabled:
+    - my-agent-inline
+  disabled: []
+
+# Required environment variables (set in profile .env, never commit real values):
+# TELEGRAM_BOT_TOKEN=<set-in-env>
+# TELEGRAM_HOME_CHANNEL=<your-chat-id>
+# TELEGRAM_ALLOWED_USERS=<comma-separated-user-ids>
+# HERMES_TG_KIT_HOME=~/.my-agent
