@@ -202,6 +202,54 @@ class TestJobsNotifyAndPlugin(unittest.TestCase):
                     self.assertTrue(btn["callback_data"].startswith("htk:"), key)
                     self.assertLessEqual(len(btn["callback_data"].encode("utf-8")), 64, key)
 
+    def test_button_only_gate_dead_pid_eta_cap_and_playbook(self) -> None:
+        self.assertEqual(htk.format_eta(400 * 3600), "")
+        with tempfile.TemporaryDirectory() as td:
+            sd = Path(td)
+            cfg = htk.KitConfig(state_dir=sd, allowed_staged_scripts=("w.py",))
+            tok = htk.mint_token(cfg, htk.canonical_binding(op="send", amount="10"), state_dir=sd)
+            with mock.patch.dict("os.environ", {"HTK_REQUIRE_BUTTON_CONFIRM": "1"}):
+                pub = htk.public_confirm_fields(cfg, tok, staged=True, state_dir=sd)
+                self.assertNotIn("confirm_token", pub)
+                self.assertEqual(pub["confirm_token_redacted"], "staged_for_telegram_button")
+
+            # Dead PID immediately demotes active_job out of running
+            htk.record_job(cfg, job="Ghost", done=1, total=5, pid=99999999, state_dir=sd)
+            with mock.patch.object(htk.jobs, "is_pid_alive", return_value=False):
+                snap = htk.collect_live_snapshot(cfg, state_dir=sd, scan_procs=True)
+            self.assertIsNone(snap["active_job"])
+            self.assertFalse(snap["has_live_work"])
+
+            # Playbook resumes cleanly & honors cooperative stop
+            state_p = sd / "pb.json"
+            state_p.write_text(json.dumps({"a": {"status": "done"}}), encoding="utf-8")
+            seen = []
+            res = htk.run_playbook(
+                cfg,
+                job_name="Demo PB",
+                items=[{"k": "a"}, {"k": "b"}, {"k": "c"}],
+                key_fn=lambda it: it["k"],
+                step_fn=lambda it, _st: (seen.append(it["k"]) or {"status": "done"}),
+                state_path=state_p,
+                state_dir=sd,
+                control_reader=lambda: "run",
+            )
+            self.assertTrue(res.ok)
+            self.assertEqual(seen, ["b", "c"])
+            self.assertEqual(res.done, 3)
+
+            res_stop = htk.run_playbook(
+                cfg,
+                job_name="Stop PB",
+                items=[{"k": "x"}],
+                key_fn=lambda it: it["k"],
+                step_fn=lambda _it, _st: {"status": "done"},
+                state_path=sd / "pb2.json",
+                state_dir=sd,
+                control_reader=lambda: "stop",
+            )
+            self.assertEqual(res_stop.status, "stopped")
+
 
 if __name__ == "__main__":
     unittest.main()

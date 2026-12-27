@@ -60,6 +60,7 @@ class KitConfig:
     bot_token_env: Tuple[str, ...] = ("TELEGRAM_BOT_TOKEN",)
     chat_id_env: Tuple[str, ...] = ("TELEGRAM_HOME_CHANNEL", "TELEGRAM_CHAT_ID")
     allowed_users_env: Tuple[str, ...] = ("TELEGRAM_ALLOWED_USERS", "TELEGRAM_HOME_CHANNEL", "TELEGRAM_CHAT_ID")
+    require_button_confirm_env: str = "HTK_REQUIRE_BUTTON_CONFIRM"
     profile_env_path: Optional[Path] = None
     allowed_staged_scripts: Tuple[str, ...] = ()
     process_markers: Tuple[Tuple[str, str], ...] = ()

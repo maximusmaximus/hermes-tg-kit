@@ -12,7 +12,7 @@ from .config import KitConfig
 from .confirm import list_pending, list_pending_actions
 from .formatters import estimate_eta_seconds, format_duration_short, format_eta, render_progress_bar
 from .http import atomic_write_json, read_json
-from .resume import list_resumable_jobs
+from .resume import is_pid_alive, list_resumable_jobs
 
 
 def active_job_path(cfg: KitConfig, state_dir: Optional[Path] = None) -> Path:
@@ -64,6 +64,7 @@ def record_job(
     failed: int = 0,
     started_at: Optional[float] = None,
     hold_reason: str = "",
+    pid: Optional[int] = None,
     state_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Publish progress + rolling ETA from any script into active_job.json."""
@@ -91,6 +92,10 @@ def record_job(
         "eta_s": int(round(eta_s)) if status == "running" else 0,
         "eta_human": format_eta(eta_s) if (status == "running" and remaining > 0) else "",
     }
+    if pid is not None and int(pid) > 1:
+        rec["pid"] = int(pid)
+    elif prev.get("job") == job and isinstance(prev.get("pid"), int):
+        rec["pid"] = int(prev["pid"])
     if hold_reason:
         rec["hold_reason"] = hold_reason
     atomic_write_json(active_job_path(cfg, state_dir), rec)
@@ -155,6 +160,13 @@ def collect_live_snapshot(
         upd = float(aj.get("updated_at") or 0)
         if upd and (cur_now - upd) > cfg.active_job_stale_s:
             aj = None
+        elif (
+            scan_procs
+            and aj.get("status") in ("running", "paused_hold")
+            and isinstance(aj.get("pid"), int)
+            and not is_pid_alive(aj["pid"])
+        ):
+            aj = {**aj, "status": "exited", "eta_human": "", "eta_s": 0}
     else:
         aj = None
 

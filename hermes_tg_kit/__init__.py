@@ -9,6 +9,8 @@ from .confirm import (
     load_latest_pending_action,
     mint_token,
     pop_pending_action,
+    public_confirm_fields,
+    require_button_confirm_enabled,
     sign_resume_record,
     stage_pending_action,
     verify_and_consume,
@@ -17,6 +19,7 @@ from .confirm import (
 from .formatters import estimate_eta_seconds, format_duration_short, format_eta, render_progress_bar, short_id
 from .inline_plugin import make_inline_plugin
 from .jobs import busy_count, collect_live_snapshot, format_jobs_card, read_job_control, record_job, set_job_control
+from .playbook import PlaybookResult, run_playbook
 from .notify import (
     ask_inline_buttons,
     build_inline_presets,
@@ -40,10 +43,11 @@ from .resume import (
     update_resumable_progress,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "KitConfig",
+    "PlaybookResult",
     "__version__",
     "ask_inline_buttons",
     "build_inline_presets",
@@ -67,14 +71,17 @@ __all__ = [
     "mint_token",
     "persist_durable_input_file",
     "pop_pending_action",
+    "public_confirm_fields",
     "read_job_control",
     "recommend_inline_rows",
     "record_job",
     "register_direction_choice",
     "register_resumable_job",
     "render_progress_bar",
+    "require_button_confirm_enabled",
     "resolve_direction_choice",
     "resume_interrupted_jobs",
+    "run_playbook",
     "send_draft_pill",
     "send_inline",
     "send_or_edit_progress_card",

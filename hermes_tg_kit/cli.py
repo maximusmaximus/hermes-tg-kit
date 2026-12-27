@@ -36,6 +36,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_jrec.add_argument("--failed", type=int, default=0)
     p_jrec.add_argument("--started-at", type=float, default=None)
     p_jrec.add_argument("--hold-reason", default="")
+    p_jrec.add_argument("--pid", type=int, default=None)
     p_jrec.add_argument("--update-card", action="store_true")
     for act in ("pause", "stop", "clear-control"):
         p_act = jsub.add_parser(act)
@@ -116,6 +117,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     failed=args.failed,
                     started_at=args.started_at,
                     hold_reason=args.hold_reason,
+                    pid=args.pid,
                 )
                 if args.update_card:
                     snap = jobs.collect_live_snapshot(cfg)

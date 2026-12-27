@@ -27,12 +27,14 @@ def format_duration_short(seconds: Optional[float]) -> str:
     return f"{h}h" if m == 0 else f"{h}h {m}m"
 
 
-def format_eta(seconds: Optional[float]) -> str:
+def format_eta(seconds: Optional[float], *, max_reasonable_s: float = 72 * 3600) -> str:
     if seconds is None:
         return ""
     s = max(0, int(round(float(seconds))))
     if s == 0:
         return "almost done"
+    if max_reasonable_s > 0 and s > max_reasonable_s:
+        return ""
     return f"~{format_duration_short(s)} left"
 
 

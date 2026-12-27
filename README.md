@@ -9,6 +9,9 @@ Reusable, **zero-dependency** Python building blocks for clean, reliable Telegra
 - **Fail-closed HMAC approvals & allowlisted staging** (`confirm.py`) — single-use bound `<prefix>1_<32hex>` tokens, `pending_actions/` staging, and `no_stage=True` for automated internal dry-runs.
 - **Zero-LLM inline Telegram plugin factory** (`make_inline_plugin`) — fail-closed allowlist auth, chat-wide concurrency lock, 2s post-mutation mis-tap shield, 5s heartbeat, stamped status footers, and detached execution via `systemd-run --user --scope`.
 - **Durable HMAC resume queue** (`resume.py`) — survives restarts and reboots with tamper checks and atomic writes.
+- **Zero-LLM resumable playbook runner** (`run_playbook`) — executes deterministic multi-step item lists with atomic resume checkpoints, PID tracking, cooperative `pause` / `stop`, and zero LLM tokens.
+- **Button-only confirm gate** (`require_button_confirm_enabled`, `public_confirm_fields`) — redacts raw confirm tokens from stdout whenever staged for a Telegram inline button tap.
+- **Agent repo sync helper** (`scripts/sync_into_agent.py`) — vendors a pinned snapshot into any agent repo's `vendor/hermes_tg_kit/` and records the exact commit in `hermes_tg_kit.lock.json`.
 - **Settings-preserving safe restart & rollback-safe updater** (`scripts/safe_restart.sh`, `scripts/autoupdate.sh`).
 - **Secret scanner** (`scripts/secret_scan.py`) & **reusable Hermes UX skill** (`skill/SKILL.md`).
 

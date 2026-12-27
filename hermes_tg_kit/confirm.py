@@ -136,6 +136,36 @@ def verify_and_consume(
     return True, "OK", "Confirmed."
 
 
+def require_button_confirm_enabled(cfg: KitConfig, *, state_dir: Optional[Path] = None) -> bool:
+    """
+    Return True when dry-run stdout must omit raw confirm tokens so agents/scripts
+    cannot self-approve — approval must come from a Telegram inline button tap.
+    """
+    env_v = os.environ.get(cfg.require_button_confirm_env)
+    if env_v is not None:
+        return env_v.strip().lower() in ("1", "true", "yes", "on")
+    return ((state_dir or cfg.ensure_state_dir()) / "require_button_confirm").is_file()
+
+
+def public_confirm_fields(
+    cfg: KitConfig,
+    token_info: Dict[str, Any],
+    *,
+    staged: bool = False,
+    state_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Fields safe to emit in `--dry-run` JSON (redacts raw token when button-only gate is enabled)."""
+    if staged and require_button_confirm_enabled(cfg, state_dir=state_dir):
+        return {
+            "confirm_token_redacted": "staged_for_telegram_button",
+            "approval_required": (
+                "Telegram inline button tap required (auto-confirm disabled). "
+                "Re-run with --notify if buttons were not sent, then STOP and wait for user tap."
+            ),
+        }
+    return {"confirm_token": token_info["confirm_token"]}
+
+
 def list_pending(
     cfg: KitConfig,
     *,
