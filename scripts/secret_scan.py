@@ -15,8 +15,11 @@ PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("github_token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b")),
     ("github_pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
     ("openai_or_api_key", re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b")),
+    ("venice_api_key", re.compile(r"\bVENICE_[A-Z0-9_]*KEY_[A-Za-z0-9_-]{12,}\b")),
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("private_key_block", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
-    ("hardcoded_url_token", re.compile(r"https://[^/\s:@]+:[^/\s@]{16,}@github\.com/")),
+    ("hardcoded_url_token", re.compile(r"https://[^/\s:@]+:[^/\s@]{16,}@")),
 )
 
 

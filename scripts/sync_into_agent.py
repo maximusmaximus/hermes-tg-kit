@@ -40,7 +40,8 @@ def main() -> int:
         "package_path": "vendor/hermes_tg_kit",
     }
     lock_path = target_root / "hermes_tg_kit.lock.json"
-    lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    with lock_path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(lock, indent=2) + "\n")
     print(json.dumps({"ok": True, "target": str(target_root), "commit": sha}, indent=2))
     return 0
 
