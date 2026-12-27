@@ -48,6 +48,21 @@ python -m hermes_tg_kit --app my-agent --prefix mag --state-dir ~/.my-agent noti
 - `HERMES_TG_KIT_HOME` — default state directory (`~/.hermes-tg-kit`).
 - `HERMES_PROFILE_ENV` — optional path to a profile `.env` file.
 
+## Distribution & CI/CD Auto-Updates
+
+Consumer repos stay pinned to **immutable SemVer release tags** (never `@main`):
+
+- **Package-pin mode** (`requirements.txt` / `pyproject.toml`):
+  ```bash
+  pip install "hermes-tg-kit @ git+https://github.com/maximusmaximus/hermes-tg-kit.git@v0.2.0"
+  ```
+- **Vendored SHA-256 lock mode** (zero-install Pi/container repos):
+  ```bash
+  python scripts/sync_vendor.py --mode vendor --tag v0.2.0 --root /path/to/consumer
+  python scripts/sync_vendor.py --check --root /path/to/consumer
+  ```
+- **Automated consumer PRs**: copy `templates/sync-hermes-tg-kit.yml` into `.github/workflows/sync-hermes-tg-kit.yml` and set `HTK_MODE` (`pin` or `vendor`). Tagging `vX.Y.Z` triggers `.github/workflows/release.yml` to verify tests/secret scan and publish a checksummed GitHub Release.
+
 ## Testing
 
 ```bash

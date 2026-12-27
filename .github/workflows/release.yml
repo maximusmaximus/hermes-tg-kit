@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify syntax, unit tests & secret scan
+        run: |
+          python -m py_compile hermes_tg_kit/*.py scripts/*.py tests/*.py
+          python -m unittest discover -s tests -v
+          python scripts/secret_scan.py .
+
+      - name: Package release bundle and checksums
+        id: pkg
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="hermes-tg-kit-${TAG}/" -o "dist/hermes-tg-kit-${TAG}.tar.gz" HEAD
+          (cd dist && sha256sum "hermes-tg-kit-${TAG}.tar.gz" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: "hermes-tg-kit ${{ steps.pkg.outputs.tag }}"
+          generate_release_notes: true
+          files: |
+            dist/hermes-tg-kit-${{ steps.pkg.outputs.tag }}.tar.gz
+            dist/SHA256SUMS.txt

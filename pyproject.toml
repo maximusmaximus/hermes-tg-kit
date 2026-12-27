@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-tg-kit"
+dynamic = ["version"]
+description = "Zero-dependency reusable Telegram UX, live ETA/job control, pinned status bar, HMAC approvals, alert dedup & safe restart kit for Hermes agents"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+ptb = ["python-telegram-bot>=21.0"]
+
+[project.scripts]
+hermes-tg-kit = "hermes_tg_kit.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "hermes_tg_kit.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["hermes_tg_kit*"]
