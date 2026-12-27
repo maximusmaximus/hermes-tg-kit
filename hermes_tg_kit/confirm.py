@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import KitConfig
+from .guards import atomic_rename_pop, file_lock
 from .http import atomic_write_json, read_json
 
 
@@ -94,13 +95,15 @@ def mint_token(
     payload = {"token": token, "binding": binding, "created_at": now, "expires_at": exp, "summary": summary}
     mac = _sign(cfg, payload, state_dir)
 
-    store = read_json(_store_path(cfg, state_dir), {"tokens": {}})
-    tokens = {
-        k: v for k, v in (store.get("tokens") or {}).items()
-        if isinstance(v, dict) and int(v.get("expires_at") or 0) > now
-    }
-    tokens[token] = {**payload, "mac": mac}
-    atomic_write_json(_store_path(cfg, state_dir), {"tokens": tokens})
+    sp = _store_path(cfg, state_dir)
+    with file_lock(sp.parent / ".confirm_tokens.lock"):
+        store = read_json(sp, {"tokens": {}})
+        tokens = {
+            k: v for k, v in (store.get("tokens") or {}).items()
+            if isinstance(v, dict) and int(v.get("expires_at") or 0) > now
+        }
+        tokens[token] = {**payload, "mac": mac}
+        atomic_write_json(sp, {"tokens": tokens})
     return {"confirm_token": token, "ttl_s": ttl, "expires_at": exp, "summary": summary}
 
 
@@ -109,30 +112,36 @@ def verify_and_consume(
     token: Optional[str],
     binding: Dict[str, Any],
     *,
+    min_age_s: int = 0,
     state_dir: Optional[Path] = None,
 ) -> Tuple[bool, str, str]:
     tok = str(token or "").strip()
     if not tok or not tok.startswith(cfg.token_prefix):
         return False, "MISSING_OR_INVALID_TOKEN", "Confirmation token missing or malformed."
     sp = _store_path(cfg, state_dir)
-    store = read_json(sp, {"tokens": {}})
-    tokens = store.get("tokens") if isinstance(store.get("tokens"), dict) else {}
-    rec = tokens.get(tok)
-    if not isinstance(rec, dict):
-        return False, "TOKEN_NOT_FOUND", "Confirmation token expired, cancelled, or already used."
-    now = int(time.time())
-    if int(rec.get("expires_at") or 0) <= now:
+    with file_lock(sp.parent / ".confirm_tokens.lock"):
+        store = read_json(sp, {"tokens": {}})
+        tokens = store.get("tokens") if isinstance(store.get("tokens"), dict) else {}
+        rec = tokens.get(tok)
+        if not isinstance(rec, dict):
+            return False, "TOKEN_NOT_FOUND", "Confirmation token expired, cancelled, or already used."
+        now = int(time.time())
+        if int(rec.get("expires_at") or 0) <= now:
+            tokens.pop(tok, None)
+            atomic_write_json(sp, {"tokens": tokens})
+            return False, "TOKEN_EXPIRED", "Confirmation token expired — run dry-run again."
+        payload = {k: rec.get(k) for k in ("token", "binding", "created_at", "expires_at", "summary")}
+        expected_mac = _sign(cfg, payload, state_dir)
+        if not hmac.compare_digest(expected_mac, str(rec.get("mac") or "")):
+            return False, "TOKEN_TAMPERED", "Confirmation token signature check failed."
+        if canonical_json(rec.get("binding")) != canonical_json(binding):
+            return False, "BINDING_MISMATCH", "Parameters changed since dry-run — re-run dry-run to re-approve."
+        if int(min_age_s) > 0:
+            age_s = max(0, now - int(rec.get("created_at") or now))
+            if age_s < int(min_age_s):
+                return False, "CONFIRM_TOO_FAST", f"Confirmation too fast ({age_s}s < {int(min_age_s)}s) — wait a moment."
         tokens.pop(tok, None)
         atomic_write_json(sp, {"tokens": tokens})
-        return False, "TOKEN_EXPIRED", "Confirmation token expired — run dry-run again."
-    payload = {k: rec.get(k) for k in ("token", "binding", "created_at", "expires_at", "summary")}
-    expected_mac = _sign(cfg, payload, state_dir)
-    if not hmac.compare_digest(expected_mac, str(rec.get("mac") or "")):
-        return False, "TOKEN_TAMPERED", "Confirmation token signature check failed."
-    if canonical_json(rec.get("binding")) != canonical_json(binding):
-        return False, "BINDING_MISMATCH", "Parameters changed since dry-run — re-run dry-run to re-approve."
-    tokens.pop(tok, None)
-    atomic_write_json(sp, {"tokens": tokens})
     return True, "OK", "Confirmed."
 
 
@@ -267,18 +276,16 @@ def pop_pending_action(cfg: KitConfig, action_id: str, *, state_dir: Optional[Pa
     if not safe_id:
         return None
     p = pending_actions_dir(cfg, state_dir) / f"{safe_id}.json"
-    if not p.is_file():
-        return None
-    rec = read_json(p, None)
-    p.unlink(missing_ok=True)
+    rec = atomic_rename_pop(p)
     return rec if isinstance(rec, dict) else None
 
 
 def cancel_all(cfg: KitConfig, *, state_dir: Optional[Path] = None) -> int:
     sp = _store_path(cfg, state_dir)
-    store = read_json(sp, {"tokens": {}})
-    cnt = len((store.get("tokens") or {})) if isinstance(store, dict) else 0
-    atomic_write_json(sp, {"tokens": {}})
+    with file_lock(sp.parent / ".confirm_tokens.lock"):
+        store = read_json(sp, {"tokens": {}})
+        cnt = len((store.get("tokens") or {})) if isinstance(store, dict) else 0
+        atomic_write_json(sp, {"tokens": {}})
     d = pending_actions_dir(cfg, state_dir)
     for p in d.glob("*.json"):
         p.unlink(missing_ok=True)
