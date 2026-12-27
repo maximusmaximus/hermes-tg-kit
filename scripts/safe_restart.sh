@@ -55,8 +55,23 @@ PYEOF
 fi
 
 systemctl --user restart "$SERVICE_NAME"
+STATE="unknown"
+ACTIVE_OK=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  STATE="$(systemctl --user is-active "$SERVICE_NAME" 2>/dev/null || true)"
+  if [ "$STATE" = "active" ]; then
+    ACTIVE_OK=1
+    break
+  fi
+  sleep 2
+done
+
+if [ "$ACTIVE_OK" -ne 1 ]; then
+  "$PY_BIN" -c 'import json,sys; print(json.dumps({"ok":False,"restarted":True,"service_state":sys.argv[1],"error":"Service failed to reach active state"}, indent=2))' "$STATE" >&2
+  exit 2
+fi
+
 rm -f "$PENDING_FILE"
-STATE="$(systemctl --user is-active "$SERVICE_NAME" || true)"
 
 RESUME_JSON='{"ok": true, "resumed_count": 0}'
 if [ -n "$SCRIPT_DIR" ] && [ -d "$SCRIPT_DIR" ]; then
