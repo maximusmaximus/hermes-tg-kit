@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import List, Optional
 
-from . import confirm, jobs, notify, resume
+from . import confirm, jobs, lifecycle, media, notify, resume
 from .config import KitConfig
 from .http import redact_secrets
 
@@ -38,14 +38,35 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_jrec.add_argument("--hold-reason", default="")
     p_jrec.add_argument("--pid", type=int, default=None)
     p_jrec.add_argument("--update-card", action="store_true")
+    p_jrec.add_argument("--update-banner", action="store_true")
     for act in ("pause", "stop", "clear-control"):
         p_act = jsub.add_parser(act)
         if act != "clear-control":
             p_act.add_argument("--reason", default=f"user_{act}")
+    p_jres = jsub.add_parser("resume", help="Clear pause flag and resume interrupted jobs")
+    p_jres.add_argument("--script-dir", required=True)
+    p_jres.add_argument("--dry-run", action="store_true")
+    p_jdis = jsub.add_parser("discard", help="Discard an interrupted job from the resume queue")
+    p_jdis.add_argument("--job-id", required=True)
 
     # notify
-    p_not = sub.add_parser("notify", help="Silent pinned banner, live ETA card, draft pill, inline prompts")
+    p_not = sub.add_parser("notify", help="Silent pinned banner, live ETA card, draft pill, inline prompts, media")
     nsub = p_not.add_subparsers(dest="cmd", required=True)
+    p_nsend = nsub.add_parser("send")
+    p_nsend.add_argument("--text", required=True)
+    p_nsend.add_argument("--silent", action="store_true")
+    p_nphoto = nsub.add_parser("photo")
+    p_nphoto.add_argument("--file", required=True)
+    p_nphoto.add_argument("--caption", default="")
+    p_nphoto.add_argument("--silent", action="store_true")
+    p_ndoc = nsub.add_parser("document")
+    p_ndoc.add_argument("--file", required=True)
+    p_ndoc.add_argument("--caption", default="")
+    p_ndoc.add_argument("--silent", action="store_true")
+    p_npreset = nsub.add_parser("preset")
+    p_npreset.add_argument("preset")
+    p_npreset.add_argument("--text", default="")
+    p_npreset.add_argument("--silent", action="store_true")
     p_ban = nsub.add_parser("banner")
     p_ban.add_argument("--section", default=None)
     p_ban.add_argument("--headline", default="")
@@ -122,6 +143,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if args.update_card:
                     snap = jobs.collect_live_snapshot(cfg)
                     notify.send_or_edit_progress_card(cfg, jobs.format_jobs_card(snap), inline_rows=notify.recommend_inline_rows(cfg, snap))
+                if args.update_banner:
+                    if args.status in ("running", "paused_hold"):
+                        eta_h = rec.get("eta_human") or ""
+                        suf = f" · {eta_h}" if eta_h else ""
+                        notify.update_status_banner(
+                            cfg,
+                            section="batch",
+                            headline=f"⏳ {args.job}: {args.done}/{args.total}{suf}",
+                            detail=f"{args.job} {args.done}/{args.total}{suf}",
+                            severity=2 if args.status == "paused_hold" else 1,
+                        )
+                    else:
+                        notify.update_status_banner(cfg, clear_section="batch")
                 print(json.dumps({"ok": True, **rec}, indent=2))
                 return 0
             if args.cmd == "pause":
@@ -133,8 +167,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             if args.cmd == "clear-control":
                 print(json.dumps(jobs.set_job_control(cfg, "run"), indent=2))
                 return 0
+            if args.cmd == "resume":
+                jobs.set_job_control(cfg, "run")
+                res = resume.resume_interrupted_jobs(cfg, script_dir=Path(args.script_dir), dry_run=args.dry_run)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 2
+            if args.cmd == "discard":
+                ok = resume.cancel_resumable_job(cfg, args.job_id)
+                print(json.dumps({"ok": ok, "job_id": args.job_id}, indent=2))
+                return 0 if ok else 2
 
         if args.group == "notify":
+            if args.cmd == "send":
+                res = notify.send_inline(cfg, args.text, silent=args.silent)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 2
+            if args.cmd == "photo":
+                res = media.send_photo(cfg, args.file, caption=args.caption, silent=args.silent)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 2
+            if args.cmd == "document":
+                res = media.send_document(cfg, args.file, caption=args.caption, silent=args.silent)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 2
+            if args.cmd == "preset":
+                res = lifecycle.send_preset_safe(cfg, args.preset, text=args.text, silent=args.silent)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 2
             if args.cmd == "banner":
                 res = notify.update_status_banner(
                     cfg,
