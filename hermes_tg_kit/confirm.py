@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import KitConfig
-from .http import atomic_write_json, read_json
+from .http import atomic_write_bytes, atomic_write_json, read_json
 
 
 def canonical_json(obj: Any) -> str:
@@ -44,12 +44,7 @@ def _ensure_secret(cfg: KitConfig, state_dir: Optional[Path] = None) -> bytes:
         if len(raw) >= 32:
             return raw
     secret = secrets.token_hex(32).encode("ascii")
-    sp.parent.mkdir(parents=True, exist_ok=True)
-    sp.write_bytes(secret + b"\n")
-    try:
-        os.chmod(sp, 0o600)
-    except Exception:
-        pass
+    atomic_write_bytes(sp, secret + b"\n", mode=0o600)
     return secret
 
 

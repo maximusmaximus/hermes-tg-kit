@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from . import confirm, jobs, notify, resume
 from .config import KitConfig
-from .http import atomic_write_json
+from .http import atomic_write_json, redact_secrets, truncate_utf8
 
 logger = logging.getLogger(__name__)
 
@@ -274,7 +274,7 @@ def make_inline_plugin(
                         "text": f"✅ Completed ({_now_hms()}) — {rec.get('summary') or rec.get('op')}.",
                         "inline_rows": presets["post"],
                     }
-                tail = (proc.stderr or proc.stdout or "").strip()[-220:]
+                tail = redact_secrets((proc.stderr or proc.stdout or "").strip())[-220:]
                 return {
                     "ok": False,
                     "mode": "edit",
@@ -336,7 +336,7 @@ def make_inline_plugin(
                 if b.get("url"):
                     btns.append(InlineKeyboardButton(text=txt, url=str(b["url"])))
                 elif b.get("callback_data"):
-                    btns.append(InlineKeyboardButton(text=txt, callback_data=str(b["callback_data"])[:64]))
+                    btns.append(InlineKeyboardButton(text=txt, callback_data=truncate_utf8(str(b["callback_data"]), 64)))
             if btns:
                 kb_rows.append(btns)
         return InlineKeyboardMarkup(kb_rows) if kb_rows else None
@@ -433,6 +433,10 @@ def make_inline_plugin(
                 done_evt.set()
                 if hb_task is not None:
                     hb_task.cancel()
+                    try:
+                        await hb_task
+                    except BaseException:
+                        pass
                 mode = res.get("mode") or "restore"
                 markup = _to_ptb_markup(res.get("inline_rows"))
                 async with edit_lock:
@@ -448,10 +452,14 @@ def make_inline_plugin(
                 done_evt.set()
                 if hb_task is not None:
                     hb_task.cancel()
-                logger.error("[%s-inline] Callback %s failed: %s", cfg.app_name, data, exc, exc_info=True)
+                    try:
+                        await hb_task
+                    except BaseException:
+                        pass
+                logger.error("[%s-inline] Callback %s failed: %s", cfg.app_name, data, redact_secrets(str(exc)), exc_info=True)
                 if msg is not None:
                     try:
-                        await msg.reply_text(f"⚠️ Stopped ({_now_hms()}) — {str(exc)[:180]}")
+                        await msg.reply_text(f"⚠️ Stopped ({_now_hms()}) — {redact_secrets(str(exc))[:180]}")
                     except Exception:
                         pass
             finally:
